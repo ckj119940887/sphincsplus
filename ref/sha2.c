@@ -9,62 +9,66 @@
 #include "utils.h"
 #include "sha2.h"
 
-static uint32_t load_bigendian_32(const uint8_t *x) {
+static uint32_t load_bigendian_32(const uint8_t *x)
+{
     return (uint32_t)(x[3]) | (((uint32_t)(x[2])) << 8) |
            (((uint32_t)(x[1])) << 16) | (((uint32_t)(x[0])) << 24);
 }
 
-static uint64_t load_bigendian_64(const uint8_t *x) {
+static uint64_t load_bigendian_64(const uint8_t *x)
+{
     return (uint64_t)(x[7]) | (((uint64_t)(x[6])) << 8) |
            (((uint64_t)(x[5])) << 16) | (((uint64_t)(x[4])) << 24) |
            (((uint64_t)(x[3])) << 32) | (((uint64_t)(x[2])) << 40) |
            (((uint64_t)(x[1])) << 48) | (((uint64_t)(x[0])) << 56);
 }
 
-static void store_bigendian_32(uint8_t *x, uint64_t u) {
-    x[3] = (uint8_t) u;
+static void store_bigendian_32(uint8_t *x, uint64_t u)
+{
+    x[3] = (uint8_t)u;
     u >>= 8;
-    x[2] = (uint8_t) u;
+    x[2] = (uint8_t)u;
     u >>= 8;
-    x[1] = (uint8_t) u;
+    x[1] = (uint8_t)u;
     u >>= 8;
-    x[0] = (uint8_t) u;
+    x[0] = (uint8_t)u;
 }
 
-static void store_bigendian_64(uint8_t *x, uint64_t u) {
-    x[7] = (uint8_t) u;
+static void store_bigendian_64(uint8_t *x, uint64_t u)
+{
+    x[7] = (uint8_t)u;
     u >>= 8;
-    x[6] = (uint8_t) u;
+    x[6] = (uint8_t)u;
     u >>= 8;
-    x[5] = (uint8_t) u;
+    x[5] = (uint8_t)u;
     u >>= 8;
-    x[4] = (uint8_t) u;
+    x[4] = (uint8_t)u;
     u >>= 8;
-    x[3] = (uint8_t) u;
+    x[3] = (uint8_t)u;
     u >>= 8;
-    x[2] = (uint8_t) u;
+    x[2] = (uint8_t)u;
     u >>= 8;
-    x[1] = (uint8_t) u;
+    x[1] = (uint8_t)u;
     u >>= 8;
-    x[0] = (uint8_t) u;
+    x[0] = (uint8_t)u;
 }
 
 #define SHR(x, c) ((x) >> (c))
 #define ROTR_32(x, c) (((x) >> (c)) | ((x) << (32 - (c))))
-#define ROTR_64(x,c) (((x) >> (c)) | ((x) << (64 - (c))))
+#define ROTR_64(x, c) (((x) >> (c)) | ((x) << (64 - (c))))
 
 #define Ch(x, y, z) (((x) & (y)) ^ (~(x) & (z)))
 #define Maj(x, y, z) (((x) & (y)) ^ ((x) & (z)) ^ ((y) & (z)))
 
-#define Sigma0_32(x) (ROTR_32(x, 2) ^ ROTR_32(x,13) ^ ROTR_32(x,22))
-#define Sigma1_32(x) (ROTR_32(x, 6) ^ ROTR_32(x,11) ^ ROTR_32(x,25))
-#define sigma0_32(x) (ROTR_32(x, 7) ^ ROTR_32(x,18) ^ SHR(x, 3))
-#define sigma1_32(x) (ROTR_32(x,17) ^ ROTR_32(x,19) ^ SHR(x,10))
+#define Sigma0_32(x) (ROTR_32(x, 2) ^ ROTR_32(x, 13) ^ ROTR_32(x, 22))
+#define Sigma1_32(x) (ROTR_32(x, 6) ^ ROTR_32(x, 11) ^ ROTR_32(x, 25))
+#define sigma0_32(x) (ROTR_32(x, 7) ^ ROTR_32(x, 18) ^ SHR(x, 3))
+#define sigma1_32(x) (ROTR_32(x, 17) ^ ROTR_32(x, 19) ^ SHR(x, 10))
 
-#define Sigma0_64(x) (ROTR_64(x,28) ^ ROTR_64(x,34) ^ ROTR_64(x,39))
-#define Sigma1_64(x) (ROTR_64(x,14) ^ ROTR_64(x,18) ^ ROTR_64(x,41))
-#define sigma0_64(x) (ROTR_64(x, 1) ^ ROTR_64(x, 8) ^ SHR(x,7))
-#define sigma1_64(x) (ROTR_64(x,19) ^ ROTR_64(x,61) ^ SHR(x,6))
+#define Sigma0_64(x) (ROTR_64(x, 28) ^ ROTR_64(x, 34) ^ ROTR_64(x, 39))
+#define Sigma1_64(x) (ROTR_64(x, 14) ^ ROTR_64(x, 18) ^ ROTR_64(x, 41))
+#define sigma0_64(x) (ROTR_64(x, 1) ^ ROTR_64(x, 8) ^ SHR(x, 7))
+#define sigma1_64(x) (ROTR_64(x, 19) ^ ROTR_64(x, 61) ^ SHR(x, 6))
 
 #define M_32(w0, w14, w9, w1) w0 = sigma1_32(w14) + (w9) + sigma0_32(w1) + (w0);
 #define M_64(w0, w14, w9, w1) w0 = sigma1_64(w14) + (w9) + sigma0_64(w1) + (w0);
@@ -87,23 +91,23 @@ static void store_bigendian_64(uint8_t *x, uint64_t u) {
     M_32(w14, w12, w7, w15) \
     M_32(w15, w13, w8, w0)
 
-#define EXPAND_64 \
-  M_64(w0 ,w14,w9 ,w1 ) \
-  M_64(w1 ,w15,w10,w2 ) \
-  M_64(w2 ,w0 ,w11,w3 ) \
-  M_64(w3 ,w1 ,w12,w4 ) \
-  M_64(w4 ,w2 ,w13,w5 ) \
-  M_64(w5 ,w3 ,w14,w6 ) \
-  M_64(w6 ,w4 ,w15,w7 ) \
-  M_64(w7 ,w5 ,w0 ,w8 ) \
-  M_64(w8 ,w6 ,w1 ,w9 ) \
-  M_64(w9 ,w7 ,w2 ,w10) \
-  M_64(w10,w8 ,w3 ,w11) \
-  M_64(w11,w9 ,w4 ,w12) \
-  M_64(w12,w10,w5 ,w13) \
-  M_64(w13,w11,w6 ,w14) \
-  M_64(w14,w12,w7 ,w15) \
-  M_64(w15,w13,w8 ,w0 )
+#define EXPAND_64           \
+    M_64(w0, w14, w9, w1)   \
+    M_64(w1, w15, w10, w2)  \
+    M_64(w2, w0, w11, w3)   \
+    M_64(w3, w1, w12, w4)   \
+    M_64(w4, w2, w13, w5)   \
+    M_64(w5, w3, w14, w6)   \
+    M_64(w6, w4, w15, w7)   \
+    M_64(w7, w5, w0, w8)    \
+    M_64(w8, w6, w1, w9)    \
+    M_64(w9, w7, w2, w10)   \
+    M_64(w10, w8, w3, w11)  \
+    M_64(w11, w9, w4, w12)  \
+    M_64(w12, w10, w5, w13) \
+    M_64(w13, w11, w6, w14) \
+    M_64(w14, w12, w7, w15) \
+    M_64(w15, w13, w8, w0)
 
 #define F_32(w, k)                                   \
     T1 = h + Sigma1_32(e) + Ch(e, f, g) + (k) + (w); \
@@ -117,20 +121,21 @@ static void store_bigendian_64(uint8_t *x, uint64_t u) {
     b = a;                                           \
     a = T1 + T2;
 
-#define F_64(w,k) \
-    T1 = h + Sigma1_64(e) + Ch(e,f,g) + k + w; \
-    T2 = Sigma0_64(a) + Maj(a,b,c); \
-    h = g; \
-    g = f; \
-    f = e; \
-    e = d + T1; \
-    d = c; \
-    c = b; \
-    b = a; \
+#define F_64(w, k)                               \
+    T1 = h + Sigma1_64(e) + Ch(e, f, g) + k + w; \
+    T2 = Sigma0_64(a) + Maj(a, b, c);            \
+    h = g;                                       \
+    g = f;                                       \
+    f = e;                                       \
+    e = d + T1;                                  \
+    d = c;                                       \
+    c = b;                                       \
+    b = a;                                       \
     a = T1 + T2;
 
 static size_t crypto_hashblocks_sha256(uint8_t *statebytes,
-                                       const uint8_t *in, size_t inlen) {
+                                       const uint8_t *in, size_t inlen)
+{
     uint32_t state[8];
     uint32_t a;
     uint32_t b;
@@ -143,6 +148,7 @@ static size_t crypto_hashblocks_sha256(uint8_t *statebytes,
     uint32_t T1;
     uint32_t T2;
 
+    // 先把 statebytes 的 32 字节按大端序读成 8 个 uint32_t（a..h）
     a = load_bigendian_32(statebytes + 0);
     state[0] = a;
     b = load_bigendian_32(statebytes + 4);
@@ -160,17 +166,23 @@ static size_t crypto_hashblocks_sha256(uint8_t *statebytes,
     h = load_bigendian_32(statebytes + 28);
     state[7] = h;
 
-    while (inlen >= 64) {
-        uint32_t w0  = load_bigendian_32(in + 0);
-        uint32_t w1  = load_bigendian_32(in + 4);
-        uint32_t w2  = load_bigendian_32(in + 8);
-        uint32_t w3  = load_bigendian_32(in + 12);
-        uint32_t w4  = load_bigendian_32(in + 16);
-        uint32_t w5  = load_bigendian_32(in + 20);
-        uint32_t w6  = load_bigendian_32(in + 24);
-        uint32_t w7  = load_bigendian_32(in + 28);
-        uint32_t w8  = load_bigendian_32(in + 32);
-        uint32_t w9  = load_bigendian_32(in + 36);
+    // while (inlen >= 64)：只要还有完整的 64 字节分组，就：
+    // 读入当前 64B block，形成 w0..w15
+    // 做 SHA-256 的 64 轮迭代（代码里用宏 F_32 + EXPAND_32 展开）
+    // 把结果加回原始链值（a += state[0] 等）
+    // in += 64; inlen -= 64;
+    while (inlen >= 64)
+    {
+        uint32_t w0 = load_bigendian_32(in + 0);
+        uint32_t w1 = load_bigendian_32(in + 4);
+        uint32_t w2 = load_bigendian_32(in + 8);
+        uint32_t w3 = load_bigendian_32(in + 12);
+        uint32_t w4 = load_bigendian_32(in + 16);
+        uint32_t w5 = load_bigendian_32(in + 20);
+        uint32_t w6 = load_bigendian_32(in + 24);
+        uint32_t w7 = load_bigendian_32(in + 28);
+        uint32_t w8 = load_bigendian_32(in + 32);
+        uint32_t w9 = load_bigendian_32(in + 36);
         uint32_t w10 = load_bigendian_32(in + 40);
         uint32_t w11 = load_bigendian_32(in + 44);
         uint32_t w12 = load_bigendian_32(in + 48);
@@ -274,6 +286,7 @@ static size_t crypto_hashblocks_sha256(uint8_t *statebytes,
         inlen -= 64;
     }
 
+    // 循环结束后，把更新后的 8 个 word 再按大端序写回 statebytes[0..31]
     store_bigendian_32(statebytes + 0, state[0]);
     store_bigendian_32(statebytes + 4, state[1]);
     store_bigendian_32(statebytes + 8, state[2]);
@@ -283,184 +296,192 @@ static size_t crypto_hashblocks_sha256(uint8_t *statebytes,
     store_bigendian_32(statebytes + 24, state[6]);
     store_bigendian_32(statebytes + 28, state[7]);
 
+    // 返回 inlen（此时 inlen < 64），也就是“还剩下多少没处理的尾巴”。
     return inlen;
 }
 
-static int crypto_hashblocks_sha512(unsigned char *statebytes,const unsigned char *in,unsigned long long inlen)
+static int crypto_hashblocks_sha512(unsigned char *statebytes, const unsigned char *in, unsigned long long inlen)
 {
-  uint64_t state[8];
-  uint64_t a;
-  uint64_t b;
-  uint64_t c;
-  uint64_t d;
-  uint64_t e;
-  uint64_t f;
-  uint64_t g;
-  uint64_t h;
-  uint64_t T1;
-  uint64_t T2;
+    uint64_t state[8];
+    uint64_t a;
+    uint64_t b;
+    uint64_t c;
+    uint64_t d;
+    uint64_t e;
+    uint64_t f;
+    uint64_t g;
+    uint64_t h;
+    uint64_t T1;
+    uint64_t T2;
 
-  a = load_bigendian_64(statebytes +  0); state[0] = a;
-  b = load_bigendian_64(statebytes +  8); state[1] = b;
-  c = load_bigendian_64(statebytes + 16); state[2] = c;
-  d = load_bigendian_64(statebytes + 24); state[3] = d;
-  e = load_bigendian_64(statebytes + 32); state[4] = e;
-  f = load_bigendian_64(statebytes + 40); state[5] = f;
-  g = load_bigendian_64(statebytes + 48); state[6] = g;
-  h = load_bigendian_64(statebytes + 56); state[7] = h;
-
-  while (inlen >= 128) {
-    uint64_t w0  = load_bigendian_64(in +   0);
-    uint64_t w1  = load_bigendian_64(in +   8);
-    uint64_t w2  = load_bigendian_64(in +  16);
-    uint64_t w3  = load_bigendian_64(in +  24);
-    uint64_t w4  = load_bigendian_64(in +  32);
-    uint64_t w5  = load_bigendian_64(in +  40);
-    uint64_t w6  = load_bigendian_64(in +  48);
-    uint64_t w7  = load_bigendian_64(in +  56);
-    uint64_t w8  = load_bigendian_64(in +  64);
-    uint64_t w9  = load_bigendian_64(in +  72);
-    uint64_t w10 = load_bigendian_64(in +  80);
-    uint64_t w11 = load_bigendian_64(in +  88);
-    uint64_t w12 = load_bigendian_64(in +  96);
-    uint64_t w13 = load_bigendian_64(in + 104);
-    uint64_t w14 = load_bigendian_64(in + 112);
-    uint64_t w15 = load_bigendian_64(in + 120);
-
-    F_64(w0 ,0x428a2f98d728ae22ULL)
-    F_64(w1 ,0x7137449123ef65cdULL)
-    F_64(w2 ,0xb5c0fbcfec4d3b2fULL)
-    F_64(w3 ,0xe9b5dba58189dbbcULL)
-    F_64(w4 ,0x3956c25bf348b538ULL)
-    F_64(w5 ,0x59f111f1b605d019ULL)
-    F_64(w6 ,0x923f82a4af194f9bULL)
-    F_64(w7 ,0xab1c5ed5da6d8118ULL)
-    F_64(w8 ,0xd807aa98a3030242ULL)
-    F_64(w9 ,0x12835b0145706fbeULL)
-    F_64(w10,0x243185be4ee4b28cULL)
-    F_64(w11,0x550c7dc3d5ffb4e2ULL)
-    F_64(w12,0x72be5d74f27b896fULL)
-    F_64(w13,0x80deb1fe3b1696b1ULL)
-    F_64(w14,0x9bdc06a725c71235ULL)
-    F_64(w15,0xc19bf174cf692694ULL)
-
-    EXPAND_64
-
-    F_64(w0 ,0xe49b69c19ef14ad2ULL)
-    F_64(w1 ,0xefbe4786384f25e3ULL)
-    F_64(w2 ,0x0fc19dc68b8cd5b5ULL)
-    F_64(w3 ,0x240ca1cc77ac9c65ULL)
-    F_64(w4 ,0x2de92c6f592b0275ULL)
-    F_64(w5 ,0x4a7484aa6ea6e483ULL)
-    F_64(w6 ,0x5cb0a9dcbd41fbd4ULL)
-    F_64(w7 ,0x76f988da831153b5ULL)
-    F_64(w8 ,0x983e5152ee66dfabULL)
-    F_64(w9 ,0xa831c66d2db43210ULL)
-    F_64(w10,0xb00327c898fb213fULL)
-    F_64(w11,0xbf597fc7beef0ee4ULL)
-    F_64(w12,0xc6e00bf33da88fc2ULL)
-    F_64(w13,0xd5a79147930aa725ULL)
-    F_64(w14,0x06ca6351e003826fULL)
-    F_64(w15,0x142929670a0e6e70ULL)
-
-    EXPAND_64
-
-    F_64(w0 ,0x27b70a8546d22ffcULL)
-    F_64(w1 ,0x2e1b21385c26c926ULL)
-    F_64(w2 ,0x4d2c6dfc5ac42aedULL)
-    F_64(w3 ,0x53380d139d95b3dfULL)
-    F_64(w4 ,0x650a73548baf63deULL)
-    F_64(w5 ,0x766a0abb3c77b2a8ULL)
-    F_64(w6 ,0x81c2c92e47edaee6ULL)
-    F_64(w7 ,0x92722c851482353bULL)
-    F_64(w8 ,0xa2bfe8a14cf10364ULL)
-    F_64(w9 ,0xa81a664bbc423001ULL)
-    F_64(w10,0xc24b8b70d0f89791ULL)
-    F_64(w11,0xc76c51a30654be30ULL)
-    F_64(w12,0xd192e819d6ef5218ULL)
-    F_64(w13,0xd69906245565a910ULL)
-    F_64(w14,0xf40e35855771202aULL)
-    F_64(w15,0x106aa07032bbd1b8ULL)
-
-    EXPAND_64
-
-    F_64(w0 ,0x19a4c116b8d2d0c8ULL)
-    F_64(w1 ,0x1e376c085141ab53ULL)
-    F_64(w2 ,0x2748774cdf8eeb99ULL)
-    F_64(w3 ,0x34b0bcb5e19b48a8ULL)
-    F_64(w4 ,0x391c0cb3c5c95a63ULL)
-    F_64(w5 ,0x4ed8aa4ae3418acbULL)
-    F_64(w6 ,0x5b9cca4f7763e373ULL)
-    F_64(w7 ,0x682e6ff3d6b2b8a3ULL)
-    F_64(w8 ,0x748f82ee5defb2fcULL)
-    F_64(w9 ,0x78a5636f43172f60ULL)
-    F_64(w10,0x84c87814a1f0ab72ULL)
-    F_64(w11,0x8cc702081a6439ecULL)
-    F_64(w12,0x90befffa23631e28ULL)
-    F_64(w13,0xa4506cebde82bde9ULL)
-    F_64(w14,0xbef9a3f7b2c67915ULL)
-    F_64(w15,0xc67178f2e372532bULL)
-
-    EXPAND_64
-
-    F_64(w0 ,0xca273eceea26619cULL)
-    F_64(w1 ,0xd186b8c721c0c207ULL)
-    F_64(w2 ,0xeada7dd6cde0eb1eULL)
-    F_64(w3 ,0xf57d4f7fee6ed178ULL)
-    F_64(w4 ,0x06f067aa72176fbaULL)
-    F_64(w5 ,0x0a637dc5a2c898a6ULL)
-    F_64(w6 ,0x113f9804bef90daeULL)
-    F_64(w7 ,0x1b710b35131c471bULL)
-    F_64(w8 ,0x28db77f523047d84ULL)
-    F_64(w9 ,0x32caab7b40c72493ULL)
-    F_64(w10,0x3c9ebe0a15c9bebcULL)
-    F_64(w11,0x431d67c49c100d4cULL)
-    F_64(w12,0x4cc5d4becb3e42b6ULL)
-    F_64(w13,0x597f299cfc657e2aULL)
-    F_64(w14,0x5fcb6fab3ad6faecULL)
-    F_64(w15,0x6c44198c4a475817ULL)
-
-    a += state[0];
-    b += state[1];
-    c += state[2];
-    d += state[3];
-    e += state[4];
-    f += state[5];
-    g += state[6];
-    h += state[7];
-  
+    a = load_bigendian_64(statebytes + 0);
     state[0] = a;
+    b = load_bigendian_64(statebytes + 8);
     state[1] = b;
+    c = load_bigendian_64(statebytes + 16);
     state[2] = c;
+    d = load_bigendian_64(statebytes + 24);
     state[3] = d;
+    e = load_bigendian_64(statebytes + 32);
     state[4] = e;
+    f = load_bigendian_64(statebytes + 40);
     state[5] = f;
+    g = load_bigendian_64(statebytes + 48);
     state[6] = g;
+    h = load_bigendian_64(statebytes + 56);
     state[7] = h;
 
-    in += 128;
-    inlen -= 128;
-  }
+    while (inlen >= 128)
+    {
+        uint64_t w0 = load_bigendian_64(in + 0);
+        uint64_t w1 = load_bigendian_64(in + 8);
+        uint64_t w2 = load_bigendian_64(in + 16);
+        uint64_t w3 = load_bigendian_64(in + 24);
+        uint64_t w4 = load_bigendian_64(in + 32);
+        uint64_t w5 = load_bigendian_64(in + 40);
+        uint64_t w6 = load_bigendian_64(in + 48);
+        uint64_t w7 = load_bigendian_64(in + 56);
+        uint64_t w8 = load_bigendian_64(in + 64);
+        uint64_t w9 = load_bigendian_64(in + 72);
+        uint64_t w10 = load_bigendian_64(in + 80);
+        uint64_t w11 = load_bigendian_64(in + 88);
+        uint64_t w12 = load_bigendian_64(in + 96);
+        uint64_t w13 = load_bigendian_64(in + 104);
+        uint64_t w14 = load_bigendian_64(in + 112);
+        uint64_t w15 = load_bigendian_64(in + 120);
 
-  store_bigendian_64(statebytes +  0,state[0]);
-  store_bigendian_64(statebytes +  8,state[1]);
-  store_bigendian_64(statebytes + 16,state[2]);
-  store_bigendian_64(statebytes + 24,state[3]);
-  store_bigendian_64(statebytes + 32,state[4]);
-  store_bigendian_64(statebytes + 40,state[5]);
-  store_bigendian_64(statebytes + 48,state[6]);
-  store_bigendian_64(statebytes + 56,state[7]);
+        F_64(w0, 0x428a2f98d728ae22ULL)
+        F_64(w1, 0x7137449123ef65cdULL)
+        F_64(w2, 0xb5c0fbcfec4d3b2fULL)
+        F_64(w3, 0xe9b5dba58189dbbcULL)
+        F_64(w4, 0x3956c25bf348b538ULL)
+        F_64(w5, 0x59f111f1b605d019ULL)
+        F_64(w6, 0x923f82a4af194f9bULL)
+        F_64(w7, 0xab1c5ed5da6d8118ULL)
+        F_64(w8, 0xd807aa98a3030242ULL)
+        F_64(w9, 0x12835b0145706fbeULL)
+        F_64(w10, 0x243185be4ee4b28cULL)
+        F_64(w11, 0x550c7dc3d5ffb4e2ULL)
+        F_64(w12, 0x72be5d74f27b896fULL)
+        F_64(w13, 0x80deb1fe3b1696b1ULL)
+        F_64(w14, 0x9bdc06a725c71235ULL)
+        F_64(w15, 0xc19bf174cf692694ULL)
 
-  return inlen;
+        EXPAND_64
+
+        F_64(w0, 0xe49b69c19ef14ad2ULL)
+        F_64(w1, 0xefbe4786384f25e3ULL)
+        F_64(w2, 0x0fc19dc68b8cd5b5ULL)
+        F_64(w3, 0x240ca1cc77ac9c65ULL)
+        F_64(w4, 0x2de92c6f592b0275ULL)
+        F_64(w5, 0x4a7484aa6ea6e483ULL)
+        F_64(w6, 0x5cb0a9dcbd41fbd4ULL)
+        F_64(w7, 0x76f988da831153b5ULL)
+        F_64(w8, 0x983e5152ee66dfabULL)
+        F_64(w9, 0xa831c66d2db43210ULL)
+        F_64(w10, 0xb00327c898fb213fULL)
+        F_64(w11, 0xbf597fc7beef0ee4ULL)
+        F_64(w12, 0xc6e00bf33da88fc2ULL)
+        F_64(w13, 0xd5a79147930aa725ULL)
+        F_64(w14, 0x06ca6351e003826fULL)
+        F_64(w15, 0x142929670a0e6e70ULL)
+
+        EXPAND_64
+
+        F_64(w0, 0x27b70a8546d22ffcULL)
+        F_64(w1, 0x2e1b21385c26c926ULL)
+        F_64(w2, 0x4d2c6dfc5ac42aedULL)
+        F_64(w3, 0x53380d139d95b3dfULL)
+        F_64(w4, 0x650a73548baf63deULL)
+        F_64(w5, 0x766a0abb3c77b2a8ULL)
+        F_64(w6, 0x81c2c92e47edaee6ULL)
+        F_64(w7, 0x92722c851482353bULL)
+        F_64(w8, 0xa2bfe8a14cf10364ULL)
+        F_64(w9, 0xa81a664bbc423001ULL)
+        F_64(w10, 0xc24b8b70d0f89791ULL)
+        F_64(w11, 0xc76c51a30654be30ULL)
+        F_64(w12, 0xd192e819d6ef5218ULL)
+        F_64(w13, 0xd69906245565a910ULL)
+        F_64(w14, 0xf40e35855771202aULL)
+        F_64(w15, 0x106aa07032bbd1b8ULL)
+
+        EXPAND_64
+
+        F_64(w0, 0x19a4c116b8d2d0c8ULL)
+        F_64(w1, 0x1e376c085141ab53ULL)
+        F_64(w2, 0x2748774cdf8eeb99ULL)
+        F_64(w3, 0x34b0bcb5e19b48a8ULL)
+        F_64(w4, 0x391c0cb3c5c95a63ULL)
+        F_64(w5, 0x4ed8aa4ae3418acbULL)
+        F_64(w6, 0x5b9cca4f7763e373ULL)
+        F_64(w7, 0x682e6ff3d6b2b8a3ULL)
+        F_64(w8, 0x748f82ee5defb2fcULL)
+        F_64(w9, 0x78a5636f43172f60ULL)
+        F_64(w10, 0x84c87814a1f0ab72ULL)
+        F_64(w11, 0x8cc702081a6439ecULL)
+        F_64(w12, 0x90befffa23631e28ULL)
+        F_64(w13, 0xa4506cebde82bde9ULL)
+        F_64(w14, 0xbef9a3f7b2c67915ULL)
+        F_64(w15, 0xc67178f2e372532bULL)
+
+        EXPAND_64
+
+        F_64(w0, 0xca273eceea26619cULL)
+        F_64(w1, 0xd186b8c721c0c207ULL)
+        F_64(w2, 0xeada7dd6cde0eb1eULL)
+        F_64(w3, 0xf57d4f7fee6ed178ULL)
+        F_64(w4, 0x06f067aa72176fbaULL)
+        F_64(w5, 0x0a637dc5a2c898a6ULL)
+        F_64(w6, 0x113f9804bef90daeULL)
+        F_64(w7, 0x1b710b35131c471bULL)
+        F_64(w8, 0x28db77f523047d84ULL)
+        F_64(w9, 0x32caab7b40c72493ULL)
+        F_64(w10, 0x3c9ebe0a15c9bebcULL)
+        F_64(w11, 0x431d67c49c100d4cULL)
+        F_64(w12, 0x4cc5d4becb3e42b6ULL)
+        F_64(w13, 0x597f299cfc657e2aULL)
+        F_64(w14, 0x5fcb6fab3ad6faecULL)
+        F_64(w15, 0x6c44198c4a475817ULL)
+
+        a += state[0];
+        b += state[1];
+        c += state[2];
+        d += state[3];
+        e += state[4];
+        f += state[5];
+        g += state[6];
+        h += state[7];
+
+        state[0] = a;
+        state[1] = b;
+        state[2] = c;
+        state[3] = d;
+        state[4] = e;
+        state[5] = f;
+        state[6] = g;
+        state[7] = h;
+
+        in += 128;
+        inlen -= 128;
+    }
+
+    store_bigendian_64(statebytes + 0, state[0]);
+    store_bigendian_64(statebytes + 8, state[1]);
+    store_bigendian_64(statebytes + 16, state[2]);
+    store_bigendian_64(statebytes + 24, state[3]);
+    store_bigendian_64(statebytes + 32, state[4]);
+    store_bigendian_64(statebytes + 40, state[5]);
+    store_bigendian_64(statebytes + 48, state[6]);
+    store_bigendian_64(statebytes + 56, state[7]);
+
+    return inlen;
 }
-
 
 static const uint8_t iv_256[32] = {
     0x6a, 0x09, 0xe6, 0x67, 0xbb, 0x67, 0xae, 0x85,
     0x3c, 0x6e, 0xf3, 0x72, 0xa5, 0x4f, 0xf5, 0x3a,
     0x51, 0x0e, 0x52, 0x7f, 0x9b, 0x05, 0x68, 0x8c,
-    0x1f, 0x83, 0xd9, 0xab, 0x5b, 0xe0, 0xcd, 0x19
-};
+    0x1f, 0x83, 0xd9, 0xab, 0x5b, 0xe0, 0xcd, 0x19};
 
 static const uint8_t iv_512[64] = {
     0x6a, 0x09, 0xe6, 0x67, 0xf3, 0xbc, 0xc9, 0x08, 0xbb, 0x67, 0xae,
@@ -468,37 +489,65 @@ static const uint8_t iv_512[64] = {
     0xf8, 0x2b, 0xa5, 0x4f, 0xf5, 0x3a, 0x5f, 0x1d, 0x36, 0xf1, 0x51,
     0x0e, 0x52, 0x7f, 0xad, 0xe6, 0x82, 0xd1, 0x9b, 0x05, 0x68, 0x8c,
     0x2b, 0x3e, 0x6c, 0x1f, 0x1f, 0x83, 0xd9, 0xab, 0xfb, 0x41, 0xbd,
-    0x6b, 0x5b, 0xe0, 0xcd, 0x19, 0x13, 0x7e, 0x21, 0x79
-};
+    0x6b, 0x5b, 0xe0, 0xcd, 0x19, 0x13, 0x7e, 0x21, 0x79};
 
-void sha256_inc_init(uint8_t *state) {
-    for (size_t i = 0; i < 32; ++i) {
+// “开始算一个新的 SHA-256，但先不输入任何数据”。
+// 因为 SPHINCS+ 里经常要算形如 SHA256(prefix || x) 的东西，必须能从干净的初始状态开始；
+// 并且它用“增量”方式允许你先把 prefix 吸收进去后把中间状态缓存起来（这就是 seed_state 的做法）。
+void sha256_inc_init(uint8_t *state)
+{
+    // 代码里 iv_256[32] 就是 SHA-256 标准规定的初始 8 个常量（H0..H7）。
+    for (size_t i = 0; i < 32; ++i)
+    {
         state[i] = iv_256[i];
     }
-    for (size_t i = 32; i < 40; ++i) {
+    // 把计数器清零：state[32..39] = 0; 这表示：到目前为止“已经吸收了 0 个字节”。
+    for (size_t i = 32; i < 40; ++i)
+    {
         state[i] = 0;
     }
 }
 
-void sha512_inc_init(uint8_t *state) {
-    for (size_t i = 0; i < 64; ++i) {
+void sha512_inc_init(uint8_t *state)
+{
+    for (size_t i = 0; i < 64; ++i)
+    {
         state[i] = iv_512[i];
     }
-    for (size_t i = 64; i < 72; ++i) {
+    for (size_t i = 64; i < 72; ++i)
+    {
         state[i] = 0;
     }
 }
 
-void sha256_inc_blocks(uint8_t *state, const uint8_t *in, size_t inblocks) {
+void sha256_inc_blocks(uint8_t *state, const uint8_t *in, size_t inblocks)
+{
+    // 读取目前处理过的字节数
+    // 到目前为止已经吸收了多少字节（例如你之前吸收了一个 block，它应该是 64）。
+    // load_bigendian_64(const uint8_t *x)：按大端序读 64 位整数
+    // x[0] 是最高位字节（most significant byte）
+    // x[7] 是最低位字节（least significant byte）
+    // state[32..39] 这 8 个字节存的是 “已经处理过多少字节” 的计数器（bytes）
+    // 来把这个计数器读出来（用大端序，是为了跨平台一致，不依赖 CPU 自身端序）。
     uint64_t bytes = load_bigendian_64(state + 32);
 
+    // crypto_hashblocks_sha256(state, in, inlen) 的 inlen 参数是“字节数”，所以传了 64 * inblocks。
+    // SHA-256 的“分组压缩循环”
     crypto_hashblocks_sha256(state, in, 64 * inblocks);
     bytes += 64 * inblocks;
 
+    // store_bigendian_64(uint8_t *x, uint64_t u)：按大端序写 64 位整数
+    // x[0] 写 u 的最高 8 位
+    // x[7] 写 u 的最低 8 位
+    // u = 0x0102030405060708
+    // x = [01,02,03,04,05,06,07,08]
+    // 在 sha256_inc_blocks() 里，处理完若干个 64B block 后会 bytes += 64 * inblocks
+    // 把更新后的计数器写回去。
     store_bigendian_64(state + 32, bytes);
 }
 
-void sha512_inc_blocks(uint8_t *state, const uint8_t *in, size_t inblocks) {
+void sha512_inc_blocks(uint8_t *state, const uint8_t *in, size_t inblocks)
+{
     uint64_t bytes = load_bigendian_64(state + 64);
 
     crypto_hashblocks_sha512(state, in, 128 * inblocks);
@@ -507,7 +556,8 @@ void sha512_inc_blocks(uint8_t *state, const uint8_t *in, size_t inblocks) {
     store_bigendian_64(state + 64, bytes);
 }
 
-void sha256_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t inlen) {
+void sha256_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t inlen)
+{
     uint8_t padded[128];
     uint64_t bytes = load_bigendian_64(state + 32) + inlen;
 
@@ -516,46 +566,53 @@ void sha256_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t
     inlen &= 63;
     in -= inlen;
 
-    for (size_t i = 0; i < inlen; ++i) {
+    for (size_t i = 0; i < inlen; ++i)
+    {
         padded[i] = in[i];
     }
     padded[inlen] = 0x80;
 
-    if (inlen < 56) {
-        for (size_t i = inlen + 1; i < 56; ++i) {
+    if (inlen < 56)
+    {
+        for (size_t i = inlen + 1; i < 56; ++i)
+        {
             padded[i] = 0;
         }
-        padded[56] = (uint8_t) (bytes >> 53);
-        padded[57] = (uint8_t) (bytes >> 45);
-        padded[58] = (uint8_t) (bytes >> 37);
-        padded[59] = (uint8_t) (bytes >> 29);
-        padded[60] = (uint8_t) (bytes >> 21);
-        padded[61] = (uint8_t) (bytes >> 13);
-        padded[62] = (uint8_t) (bytes >> 5);
-        padded[63] = (uint8_t) (bytes << 3);
+        padded[56] = (uint8_t)(bytes >> 53);
+        padded[57] = (uint8_t)(bytes >> 45);
+        padded[58] = (uint8_t)(bytes >> 37);
+        padded[59] = (uint8_t)(bytes >> 29);
+        padded[60] = (uint8_t)(bytes >> 21);
+        padded[61] = (uint8_t)(bytes >> 13);
+        padded[62] = (uint8_t)(bytes >> 5);
+        padded[63] = (uint8_t)(bytes << 3);
         crypto_hashblocks_sha256(state, padded, 64);
-    } else {
-        for (size_t i = inlen + 1; i < 120; ++i) {
+    }
+    else
+    {
+        for (size_t i = inlen + 1; i < 120; ++i)
+        {
             padded[i] = 0;
         }
-        padded[120] = (uint8_t) (bytes >> 53);
-        padded[121] = (uint8_t) (bytes >> 45);
-        padded[122] = (uint8_t) (bytes >> 37);
-        padded[123] = (uint8_t) (bytes >> 29);
-        padded[124] = (uint8_t) (bytes >> 21);
-        padded[125] = (uint8_t) (bytes >> 13);
-        padded[126] = (uint8_t) (bytes >> 5);
-        padded[127] = (uint8_t) (bytes << 3);
+        padded[120] = (uint8_t)(bytes >> 53);
+        padded[121] = (uint8_t)(bytes >> 45);
+        padded[122] = (uint8_t)(bytes >> 37);
+        padded[123] = (uint8_t)(bytes >> 29);
+        padded[124] = (uint8_t)(bytes >> 21);
+        padded[125] = (uint8_t)(bytes >> 13);
+        padded[126] = (uint8_t)(bytes >> 5);
+        padded[127] = (uint8_t)(bytes << 3);
         crypto_hashblocks_sha256(state, padded, 128);
     }
 
-    for (size_t i = 0; i < 32; ++i) {
+    for (size_t i = 0; i < 32; ++i)
+    {
         out[i] = state[i];
     }
-
 }
 
-void sha512_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t inlen) {
+void sha512_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t inlen)
+{
     uint8_t padded[256];
     uint64_t bytes = load_bigendian_64(state + 64) + inlen;
 
@@ -564,54 +621,63 @@ void sha512_inc_finalize(uint8_t *out, uint8_t *state, const uint8_t *in, size_t
     inlen &= 127;
     in -= inlen;
 
-    for (size_t i = 0; i < inlen; ++i) {
+    for (size_t i = 0; i < inlen; ++i)
+    {
         padded[i] = in[i];
     }
     padded[inlen] = 0x80;
 
-    if (inlen < 112) {
-        for (size_t i = inlen + 1; i < 119; ++i) {
+    if (inlen < 112)
+    {
+        for (size_t i = inlen + 1; i < 119; ++i)
+        {
             padded[i] = 0;
         }
-        padded[119] = (uint8_t) (bytes >> 61);
-        padded[120] = (uint8_t) (bytes >> 53);
-        padded[121] = (uint8_t) (bytes >> 45);
-        padded[122] = (uint8_t) (bytes >> 37);
-        padded[123] = (uint8_t) (bytes >> 29);
-        padded[124] = (uint8_t) (bytes >> 21);
-        padded[125] = (uint8_t) (bytes >> 13);
-        padded[126] = (uint8_t) (bytes >> 5);
-        padded[127] = (uint8_t) (bytes << 3);
+        padded[119] = (uint8_t)(bytes >> 61);
+        padded[120] = (uint8_t)(bytes >> 53);
+        padded[121] = (uint8_t)(bytes >> 45);
+        padded[122] = (uint8_t)(bytes >> 37);
+        padded[123] = (uint8_t)(bytes >> 29);
+        padded[124] = (uint8_t)(bytes >> 21);
+        padded[125] = (uint8_t)(bytes >> 13);
+        padded[126] = (uint8_t)(bytes >> 5);
+        padded[127] = (uint8_t)(bytes << 3);
         crypto_hashblocks_sha512(state, padded, 128);
-    } else {
-        for (size_t i = inlen + 1; i < 247; ++i) {
+    }
+    else
+    {
+        for (size_t i = inlen + 1; i < 247; ++i)
+        {
             padded[i] = 0;
         }
-        padded[247] = (uint8_t) (bytes >> 61);
-        padded[248] = (uint8_t) (bytes >> 53);
-        padded[249] = (uint8_t) (bytes >> 45);
-        padded[250] = (uint8_t) (bytes >> 37);
-        padded[251] = (uint8_t) (bytes >> 29);
-        padded[252] = (uint8_t) (bytes >> 21);
-        padded[253] = (uint8_t) (bytes >> 13);
-        padded[254] = (uint8_t) (bytes >> 5);
-        padded[255] = (uint8_t) (bytes << 3);
+        padded[247] = (uint8_t)(bytes >> 61);
+        padded[248] = (uint8_t)(bytes >> 53);
+        padded[249] = (uint8_t)(bytes >> 45);
+        padded[250] = (uint8_t)(bytes >> 37);
+        padded[251] = (uint8_t)(bytes >> 29);
+        padded[252] = (uint8_t)(bytes >> 21);
+        padded[253] = (uint8_t)(bytes >> 13);
+        padded[254] = (uint8_t)(bytes >> 5);
+        padded[255] = (uint8_t)(bytes << 3);
         crypto_hashblocks_sha512(state, padded, 256);
     }
 
-    for (size_t i = 0; i < 64; ++i) {
+    for (size_t i = 0; i < 64; ++i)
+    {
         out[i] = state[i];
     }
 }
 
-void sha256(uint8_t *out, const uint8_t *in, size_t inlen) {
+void sha256(uint8_t *out, const uint8_t *in, size_t inlen)
+{
     uint8_t state[40];
 
     sha256_inc_init(state);
     sha256_inc_finalize(out, state, in, inlen);
 }
 
-void sha512(uint8_t *out, const uint8_t *in, size_t inlen) {
+void sha512(uint8_t *out, const uint8_t *in, size_t inlen)
+{
     uint8_t state[72];
 
     sha512_inc_init(state);
@@ -625,25 +691,27 @@ void sha512(uint8_t *out, const uint8_t *in, size_t inlen) {
  * Outputs outlen number of bytes
  */
 void mgf1_256(unsigned char *out, unsigned long outlen,
-          const unsigned char *in, unsigned long inlen)
+              const unsigned char *in, unsigned long inlen)
 {
-    SPX_VLA(uint8_t, inbuf, inlen+4);
+    SPX_VLA(uint8_t, inbuf, inlen + 4);
     unsigned char outbuf[SPX_SHA256_OUTPUT_BYTES];
     unsigned long i;
 
     memcpy(inbuf, in, inlen);
 
     /* While we can fit in at least another full block of SHA256 output.. */
-    for (i = 0; (i+1)*SPX_SHA256_OUTPUT_BYTES <= outlen; i++) {
+    for (i = 0; (i + 1) * SPX_SHA256_OUTPUT_BYTES <= outlen; i++)
+    {
         u32_to_bytes(inbuf + inlen, i);
         sha256(out, inbuf, inlen + 4);
         out += SPX_SHA256_OUTPUT_BYTES;
     }
     /* Until we cannot anymore, and we fill the remainder. */
-    if (outlen > i*SPX_SHA256_OUTPUT_BYTES) {
+    if (outlen > i * SPX_SHA256_OUTPUT_BYTES)
+    {
         u32_to_bytes(inbuf + inlen, i);
         sha256(outbuf, inbuf, inlen + 4);
-        memcpy(out, outbuf, outlen - i*SPX_SHA256_OUTPUT_BYTES);
+        memcpy(out, outbuf, outlen - i * SPX_SHA256_OUTPUT_BYTES);
     }
 }
 
@@ -651,47 +719,56 @@ void mgf1_256(unsigned char *out, unsigned long outlen,
  * mgf1 function based on the SHA-512 hash function
  */
 void mgf1_512(unsigned char *out, unsigned long outlen,
-          const unsigned char *in, unsigned long inlen)
+              const unsigned char *in, unsigned long inlen)
 {
-    SPX_VLA(uint8_t, inbuf, inlen+4);
+    SPX_VLA(uint8_t, inbuf, inlen + 4);
     unsigned char outbuf[SPX_SHA512_OUTPUT_BYTES];
     unsigned long i;
 
     memcpy(inbuf, in, inlen);
 
     /* While we can fit in at least another full block of SHA512 output.. */
-    for (i = 0; (i+1)*SPX_SHA512_OUTPUT_BYTES <= outlen; i++) {
+    for (i = 0; (i + 1) * SPX_SHA512_OUTPUT_BYTES <= outlen; i++)
+    {
         u32_to_bytes(inbuf + inlen, i);
         sha512(out, inbuf, inlen + 4);
         out += SPX_SHA512_OUTPUT_BYTES;
     }
     /* Until we cannot anymore, and we fill the remainder. */
-    if (outlen > i*SPX_SHA512_OUTPUT_BYTES) {
+    if (outlen > i * SPX_SHA512_OUTPUT_BYTES)
+    {
         u32_to_bytes(inbuf + inlen, i);
         sha512(outbuf, inbuf, inlen + 4);
-        memcpy(out, outbuf, outlen - i*SPX_SHA512_OUTPUT_BYTES);
+        memcpy(out, outbuf, outlen - i * SPX_SHA512_OUTPUT_BYTES);
     }
 }
-
 
 /**
  * Absorb the constant pub_seed using one round of the compression function
  * This initializes state_seeded and state_seeded_512, which can then be
  * reused in thash
  **/
-void seed_state(spx_ctx *ctx) {
+void seed_state(spx_ctx *ctx)
+{
+    // 这里用的是 128 字节，原因是：同一份代码同时支持 SHA-256（64B block）和 SHA-512（128B block）。
+    // 对 SHA-256 来说，只会用到前 64 字节；后 64 字节对 sha256_inc_blocks() 不会被读到（它按 64B/block 处理）。
     uint8_t block[SPX_SHA512_BLOCK_BYTES];
     size_t i;
 
-    for (i = 0; i < SPX_N; ++i) {
+    // 构造一个 64B block：PUB_SEED || 0-padding（补到 64B）
+    for (i = 0; i < SPX_N; ++i)
+    {
         block[i] = ctx->pub_seed[i];
     }
-    for (i = SPX_N; i < SPX_SHA512_BLOCK_BYTES; ++i) {
+    for (i = SPX_N; i < SPX_SHA512_BLOCK_BYTES; ++i)
+    {
         block[i] = 0;
     }
     /* block has been properly initialized for both SHA-256 and SHA-512 */
 
+    // 这一步把 ctx->state_seeded 设成 SHA-256 的初始状态（IV），并把内部计数器清零。
     sha256_inc_init(ctx->state_seeded);
+    // 这一步对 SHA-256 来说，就是把 block 的前 64 字节喂进去，执行一次压缩函数更新 state。
     sha256_inc_blocks(ctx->state_seeded, block, 1);
 #if SPX_SHA512
     sha512_inc_init(ctx->state_seeded_512);

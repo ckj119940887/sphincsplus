@@ -46,6 +46,27 @@ unsigned long long crypto_sign_seedbytes(void)
 }
 
 /*
+SPX_N 之所以“会变化”，本质原因只有一个：SPX_N 就是 SPHINCS+ 的核心安全参数 n（以字节计），
+它决定了很多基础量的长度（哈希输出、树节点、种子、root、认证路径每个节点的大小等）。
+不同安全等级（128/192/256-bit）就需要不同的 n，所以 SPX_N 必然随参数集变化。
+
+把 SPX_N 记成：所有“哈希输出/节点值/root/seed”的统一字节长度。
+PUB_SEED / SK_SEED / SK_PRF / root / R 都是 SPX_N 字节
+Merkle 树里每个节点值是 SPX_N 字节
+每层认证路径 auth_path 的长度是 SPX_TREE_HEIGHT * SPX_N
+因此：SPX_N 越大 → 安全性更高，但密钥/签名更大、计算更慢。
+
+128-bit 级别：SPX_N = 16（因为 16 字节 = 128 bit）
+192-bit 级别：SPX_N = 24（24 字节 = 192 bit）
+256-bit 级别：SPX_N = 32（32 字节 = 256 bit）
+
+在 ref/params/ 目录下，所有参数集的 SPX_N 规律是完全一致的：
+A) 128-bit 系列（所有 *-128s / *-128f）
+B) 192-bit 系列（所有 *-192s / *-192f）
+C) 256-bit 系列（所有 *-256s / *-256f）
+*/
+
+/*
  * Generates an SPX key pair given a seed of length
  * Format sk: [SK_SEED || SK_PRF || PUB_SEED || root]
  * Format pk: [PUB_SEED || root]
@@ -75,7 +96,10 @@ int crypto_sign_seed_keypair(unsigned char *pk, unsigned char *sk,
     initialize_hash_function(&ctx);
 
     /* Compute root node of the top-most subtree. */
-    // 生成最顶层子树的根 root（这就是公钥里的 root）
+    // 生成最顶层子树的根 root（这就是公钥里的 root),也就是最终会放进公钥的那个 root。
+    // merkle_gen_root(root, ctx) 的实现非常“技巧化”，核心思想是：
+    // 它不自己写一套“只算 root”的树构建函数，而是复用已有的 merkle_sign()（本来用于生成某个叶子的签名：WOTS_sig + auth_path + root）。
+    // 只不过它传入一个“不可能的叶子编号”，让 merkle_sign() 不要生成签名和认证路径，但仍然把整棵树算出来，从而得到 root。
     merkle_gen_root(sk + 3 * SPX_N, &ctx);
 
     memcpy(pk + SPX_N, sk + 3 * SPX_N, SPX_N);
