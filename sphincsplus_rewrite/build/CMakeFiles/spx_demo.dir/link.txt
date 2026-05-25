@@ -1,0 +1,1 @@
+/usr/bin/cc -O3 -DNDEBUG CMakeFiles/spx_demo.dir/apps/demo.c.o -o spx_demo  libsphincsplus.a 
