@@ -1,0 +1,32 @@
+# =====================================================================
+# .gitignore — 仓库根目录
+#
+# 不跟踪所有可重生成的产物 / 机器相关的工程文件。
+# =====================================================================
+
+# ----- CMake / C 编译产物 -----
+build/
+cmake-build-*/
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.exe
+
+# ----- IDE / 编辑器工程文件 -----
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# ----- Python 构建脚本产物 (sphincsplus_rewrite/docs/build_pdf.py) -----
+__pycache__/
+*.pyc
+
+# ----- 文档生成的中间/最终产物 (docs/build_pdf.py 可重生成) -----
+# .html 是 Markdown → PDF 的中间步骤,永远不该 commit
+sphincsplus_rewrite/docs/*.html
+# PDF 也由 build_pdf.py 重生成,不进 git
+sphincsplus_rewrite/docs/*.pdf

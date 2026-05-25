@@ -1,4 +1,0 @@
-/home/kejun/git_dir/sphincsplus/sphincsplus_rewrite/build/CMakeFiles/sphincsplus.dir
-/home/kejun/git_dir/sphincsplus/sphincsplus_rewrite/build/CMakeFiles/spx_demo.dir
-/home/kejun/git_dir/sphincsplus/sphincsplus_rewrite/build/CMakeFiles/edit_cache.dir
-/home/kejun/git_dir/sphincsplus/sphincsplus_rewrite/build/CMakeFiles/rebuild_cache.dir
