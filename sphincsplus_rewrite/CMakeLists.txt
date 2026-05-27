@@ -81,6 +81,25 @@ target_include_directories(test_fors_monolithic PRIVATE
 target_link_libraries(test_fors_monolithic PRIVATE sphincsplus)
 
 # ---------------------------------------------------------------------------
+# Monolithic Hypertree rewrite: the 22-layer for-loop from sign.c, along with
+# merkle_sign / chain_lengths / wots_gen_leafx1 / treehashx1 / prf_addr / thash /
+# all the address.c setters, ALL inlined into one big function
+# `mono_hypertree_sign`. No spx_ctx, no struct leaf_info_x1.
+#
+# The file standalone_hypertree/hypertree_monolithic.c includes both the
+# monolithic function and a reference implementation (using merkle_sign etc.)
+# in its own test main(), so byte-for-byte equivalence can be verified directly.
+# ---------------------------------------------------------------------------
+
+add_executable(test_hypertree_monolithic
+    standalone_hypertree/hypertree_monolithic.c
+)
+target_include_directories(test_hypertree_monolithic PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/standalone_hypertree
+)
+target_link_libraries(test_hypertree_monolithic PRIVATE sphincsplus)
+
+# ---------------------------------------------------------------------------
 # SIMD version of FORS: 4-way parallel SHAKE256 via AVX2 Keccak4x.
 #
 # Builds the 4-way Keccak permutation from the sibling shake-avx2/ directory
