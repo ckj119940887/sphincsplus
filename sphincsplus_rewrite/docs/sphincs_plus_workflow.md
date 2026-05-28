@@ -1485,41 +1485,43 @@ q = 64  : ≤ (1/1)^33   = 1            ← 全部曝光后，攻击者随便伪
 WOTS+ 公钥用来给下一层的 root 签名，最上层的 root 就是真正的
 SPHINCS+ 公钥。
 
-**结构**：
+**结构**（箭头 = 数据流 / 构建方向，自底向上：M 先被签，一路产出
+pk.root；签名时 `sign.c` 的循环就是从 layer 0 往 layer 21 跑）：
 
 ```
-                          pk.root          ← SPHINCS+ 公钥
-                          /    \
-                         …      …          layer SPX_D-1 = 21（顶层）
-                        / \    / \          一棵高 SPX_TREE_HEIGHT=3
-                       [W] … [W]            的 Merkle 子树
-                                            每个 [W] = thash(一个 WOTS+ pk)
+                          pk.root                 ← SPHINCS+ 公钥
+                            ▲                        = 顶层 (layer 21) 子树的 root
+                            │ Merkle 合并该子树 8 个 WOTS+ pk → pk.root
+                  ┌─────────┴───────────────┐
+                  │  layer 21 子树 (高 H=3)   │   8 个叶子, 每个 = thash(一个 WOTS+ pk)
+                  │   [W] [W] … [W]          │   其中被选中的那个 WOTS+ 签了 root_{20}
+                  └─────────▲───────────────┘
+                            │ root_{20} 当"消息"喂上来, 被 layer 21 的某个
+                            │ WOTS+ 签名（产出 WOTS_sig_21）
+                  ┌─────────┴───────────────┐
+                  │  layer 20 子树            │   它的 root 就是 root_{20}
+                  └─────────▲───────────────┘
                             │
-                            │  layer 21 中的某个 WOTS+
-                            │  对 root_{20} 签名（产出 WOTS_sig_21）
-                            ▼
-                  ┌──── root_{20} ──────┐
-                  │     Merkle 子树      │   layer 20
-                  └──────── ⋮ ──────────┘
+                            ⋮  共 SPX_D = 22 层, 自底向上逐层签
                             │
-                            ▼
-                            …  共 SPX_D = 22 层
-                            │
-                            ▼
-                  ┌──── root_0 ────────┐
-                  │     Merkle 子树     │    layer 0（底层）
-                  └────────┬───────────┘
-                           │  layer 0 的某个 WOTS+
-                           │  对 pk_FORS 签名（产出 WOTS_sig_0）
-                           ▼
-                       pk_FORS
-                           │
-                           ▼
-                         mhash             ← 由 FORS 签
-                           │
-                           ▼
-                            M              ← 用户消息
+                  ┌─────────┴───────────────┐
+                  │  layer 0 子树 (底层)      │   它的 root 就是 root_0
+                  └─────────▲───────────────┘
+                            │ pk_FORS 当"消息"喂上来, 被 layer 0 的某个
+                            │ WOTS+ 签名（产出 WOTS_sig_0）
+                        pk_FORS                   ← 由 FORS 输出 (§2.3)
+                            ▲
+                            │ FORS 对 mhash 签名
+                        mhash                     ← hash_message 切出来的 (§4.2)
+                            ▲
+                            │ hash_message( R ‖ PK ‖ M )
+                          M                       ← 用户消息
 ```
+
+箭头朝上 = "下面的东西当消息喂给上面、被上面的 WOTS+ 签，再产出更
+上面的 root"。这正是 `sign.c` 那 22 层循环的执行方向：从 layer 0
+（签 pk_FORS）一路往 layer 21（签 root_{20}、产出 pk.root）。
+**验证方向相反**——从 pk.root 往下逐层用签名重算，最后比对 pk.root。
 
 **注意几个细节**：
 
@@ -1545,152 +1547,226 @@ SPHINCS+ 公钥。
 
 代码：`src/sign.c` 中签名循环 + `src/merkle.c::merkle_sign`。
 
-#### Demo：用极简玩具参数算一遍 Hypertree
+#### Demo：用真实 shake-128f 参数算一遍 Hypertree
 
-**玩具参数**（shake-128f 真值在括号里）：
+下面这个 demo **不用玩具参数**，直接用 `sphincs-shake-128f` 的真实
+参数，并且所有字节都经过 `standalone_hypertree/hypertree_monolithic.c`
+（已与 `sign.c` 逐字节对齐）和独立 Python 脚本双向交叉验证。
 
-```
-N                = 1 字节        (真实: 16)
-SPX_D            = 2 层           (真实: 22)
-SPX_TREE_HEIGHT  = H = 1          (真实: 3，所以每棵子树 8 个叶子)
-SPX_FULL_HEIGHT  = D·H = 2        (真实: 66)
-
-总共 2^FULL_HEIGHT = 4 个底层 WOTS+ 密钥对，
-分布在 2 棵 layer-0 子树里（每棵 2 个叶子），
-上面再叠一棵 layer-1 子树（2 个叶子）。
-```
-
-**前置**：FORS 已经签完 `mhash`，输出 `pk_FORS`（要被 hypertree
-签的"消息"）；`hash_message` 同时给出：
+**真实参数**：
 
 ```
-tree     = 1                      ← 64 bit 字段里只用低 1 位的玩具
-idx_leaf = 0                      ← 子树里第 0 个叶子
+N                = 16 字节         ← 每个 hash / seed / root 都是 16 字节
+SPX_D            = 22 层           ← hypertree 一共 22 层子树
+SPX_TREE_HEIGHT  = H = 3           ← 每棵子树高 3，即 8 个叶子
+SPX_FULL_HEIGHT  = D·H = 66        ← 全树共 2^66 个底层 WOTS+ 密钥对
+WOTS_LEN         = 35 条链          ← 每个叶子由 35 条 WOTS+ 链压成
+WOTS_BYTES       = 560 字节         ← 一个 WOTS+ 签名 = 35 × 16
 ```
 
-整棵 hypertree 长这样（路径上的 WOTS+ 加粗）：
+**本次输入**（与代码里完全一致的取值，便于你自己跑 `hypertree_monolithic`
+复算）：
 
 ```
-            layer 1               ┌── pk.root ──┐
-            (顶层子树)               │             │
-                                     │  ┌──┬──┐   │
-                                     │  │L0│L1│   │   L0 = leaf_{1,0,0}
-                                     │  └──┴──┘   │   L1 = leaf_{1,0,1}  ★
-                                     └──────┬─────┘
-                                            │ WOTS+_(1,0,1) 签 subroot_{0,1}
-                                            ▼
-            layer 0                 ┌── subroot_{0,0} ──┐    ┌── subroot_{0,1} ──┐
-            (4 个底层 WOTS+,         │ ┌──┬──┐           │    │ ┌──┬──┐ ★         │
-             2 棵子树)               │ │L0│L1│           │    │ │L0│L1│           │
-                                     │ └──┴──┘           │    │ └──┴──┘           │
-                                     └───────────────────┘    └─────┬─────────────┘
-                                       tree=0（不走）                │
-                                                                    │ WOTS+_(0,1,0) 签 pk_FORS
-                                                                    ▼
-                                                                pk_FORS  ← FORS 给的
+PUB_SEED = B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 BA BB BC BD BE BF
+SK_SEED  = A0 A1 A2 A3 A4 A5 A6 A7 A8 A9 AA AB AC AD AE AF
+pk_FORS  = 9CDC3FF0 D7AFF02C 3ED814B8 16B5A6D2   ← FORS 阶段输出，hypertree 要签的"消息"
+tree     = 0x536AF7D96983C324                    ← hash_message 给的 64-bit 子树坐标
+idx_leaf = 0                                      ← 最底层子树里第 0 个叶子
 ```
 
-★ 标的就是这次签名走的路径：layer 0 子树 1 的叶子 0、layer 1 子树
-0 的叶子 1。
-
-**Layer 0**（位置 `(layer=0, tree=1, idx_leaf=0)`，要签的消息 = `pk_FORS`）：
-
-```
-① 取 WOTS+ 私钥
-   ── 35 条链（玩具下是 LEN = 6 条），从 prf_addr(SK_SEED,
-      addr_(layer=0,tree=1,kp=0,chain=i)) 派生
-
-② 用 §2.2 的 demo 流程对 pk_FORS 做 WOTS+ 签名
-   ── 算出 base_w + csum 得到 D_pkFORS
-   ── 披露 35 个链节点 ⇒ WOTS_sig_0       （560 字节；玩具：6 字节）
-
-③ wots_gen_leafx1 同时把所有 35 条链跑到终点 ⇒
-   leaf_{0,1,0} = thash(35 个终点, LEN, ctx, pk_addr)
-                                                        ← 这就是子树叶子
-
-④ 为给出认证路径，还要算出兄弟叶子 leaf_{0,1,1}
-   ── 重新派生 keypair (0,1,1) 的 35 条 sk，跑到终点，再 thash 一次
-
-⑤ subroot_{0,1} = thash(leaf_{0,1,0} ‖ leaf_{0,1,1}, 2,
-                          ctx, addr_HASHTREE_layer0_tree1_h1_idx0)
-   auth_path_0   = ( leaf_{0,1,1} )         ← 高度=1，长度=1×N
-
-⑥ 写入签名片段：  WOTS_sig_0 ‖ auth_path_0
-                                            （560 + 48 字节；玩具：6 + 1）
-
-⑦ 准备下一层：
-     msg      ← subroot_{0,1}
-     idx_leaf ← tree & ((1<<H)-1) = 1 & 1 = 1
-     tree     ← tree >> H         = 1 >> 1 = 0
-```
-
-**Layer 1**（位置 `(layer=1, tree=0, idx_leaf=1)`，要签的消息 = `subroot_{0,1}`）：
+**坐标如何逐层演化**：`sign.c` 每签完一层，就用**当前层的 `tree`**
+拆出下一层的位置——`idx_leaf = tree & 7`（取低 3 位），然后
+`tree >>= 3`（右移 H=3 位）。22 层一路演化如下（每层签的就是该层
+子树里第 `idx_leaf` 个 WOTS+ 密钥对）：
 
 ```
-① 取 WOTS+ keypair (1,0,1)，35 条私钥
-② WOTS+签 subroot_{0,1} ⇒ WOTS_sig_1
-③ leaf_{1,0,1} = thash(35 个链终点, LEN, ctx, pk_addr)
-④ 算兄弟 leaf_{1,0,0}
-⑤ pk.root = thash(leaf_{1,0,0} ‖ leaf_{1,0,1}, 2,
-                    ctx, addr_HASHTREE_layer1_tree0_h1_idx0)
-   auth_path_1 = ( leaf_{1,0,0} )
-⑥ 签名片段：  WOTS_sig_1 ‖ auth_path_1
+layer  tree (64-bit, hex)        idx_leaf = tree & 7
+  0    536AF7D96983C324            0          ← 最底层，签 pk_FORS
+  1    0A6D5EFB2D307864            4
+  2    014DABDF65A60F0C            4
+  3    0029B57BECB4C1E1            4
+  4    000536AF7D96983C            1
+  5    0000A6D5EFB2D307            4
+  6    000014DABDF65A60            7
+  7    0000029B57BECB4C            0
+  8    000000536AF7D969            4
+  9    0000000A6D5EFB2D            1
+ 10    000000014DABDF65            5
+ 11    0000000029B57BEC            5
+ 12    000000000536AF7D            4
+ 13    0000000000A6D5EF            5
+ 14    000000000014DABD            7
+ 15    0000000000029B57            5
+ 16    000000000000536A            7
+ 17    0000000000000A6D            2
+ 18    000000000000014D            5
+ 19    0000000000000029            5
+ 20    0000000000000005            1
+ 21    0000000000000000            5          ← 顶层，签出的就是 pk.root
 ```
 
-KeyGen 时已经把 `pk.root` 算好并写进公钥；签名过程**重新算出来**
-的 `pk.root` 也应该一字不差。
+每右移 3 位就吃掉一棵子树的 3 bit；走到 layer 21 时 `tree` 已经被
+移成 0，签出来的 root 就是公钥里的 `pk.root`。
 
-**最终签名**（省略 §3 / §4.1 里讲过的 `R` 和 FORS_sig）：
+**Layer 0 完整细节**（位置 `(layer=0, tree=0x536AF7D96983C324,
+idx_leaf=0)`，要签的消息 = `pk_FORS`）：
+
+第一步，按 §2.2 的流程把 16 字节的 `pk_FORS` 转成 35 个链长。先做
+`base_w`（高 nibble 在前）得到 32 个 4-bit 数字，再算 3 位校验和：
+
+```
+pk_FORS  = 9C DC 3F F0 D7 AF F0 2C 3E D8 14 B8 16 B5 A6 D2
+
+base_w (32 个)  = 9 C D C 3 F F 0 D 7 A F F 0 2 C
+                  3 E D 8 1 4 B 8 1 6 B 5 A 6 D 2
+csum (3 个)     = 0 D 3            ← csum=Σ(15-d_i)=189=0x0BD，<<4 后取 base_w
+所以 35 条链的"向前步数" d_i = 上面 32 + 3 = 35 个数字
+```
+
+第二步，对 8 个叶子分别跑 `wots_gen_leafx1`：每个叶子把自己 35 条
+链从 `prf_addr` 派生的起点一路跑到终点（第 15 步），再 `thash` 这
+35 个终点压成 1 个 16 字节叶子。8 个叶子（★ 是本次要签的 idx_leaf=0）：
+
+```
+leaf[0] = 71C4E72E 0A9BFCFE FF5D83DF BCDBE837   ★ 本次签名走的叶子
+leaf[1] = 01D5D1DC 5F6CF581 A7922D62 66F2A6DE
+leaf[2] = 71E71963 F1A8D180 5FA9B870 4EA4AD1C
+leaf[3] = 691139A4 33072C41 FA88E628 00FC90F5
+leaf[4] = BBFD0596 7C61C89A 4BC782A7 9E8C7784
+leaf[5] = 58F7DD02 88354859 FA04027C A4D254A2
+leaf[6] = 19A0DAF9 68E5EA42 F2FA8F14 8FB1D833
+leaf[7] = 7AA5992C B2269B7D 64B1AEEF FE29EAAD
+```
+
+第三步，把 8 个叶子两两 `thash` 自底向上建成高度 3 的 Merkle 树：
+
+```
+h=1（4 个节点，本次只列出路径用到的两个）：
+  n^1_0 = thash(leaf[0] ‖ leaf[1]) = 37EA1E61 2AF5F2D2 7AD8C2A5 8A9601C8
+  n^1_1 = thash(leaf[2] ‖ leaf[3]) = D20694A3 10B94F17 DB291474 EB751D6A
+
+h=2（2 个节点）：
+  n^2_0 = thash(n^1_0 ‖ n^1_1)     = 91488AB3 E1D9513C 9C62CBAE A1006F52
+  n^2_1 = thash(... ‖ ...)         = B8DA1682 C0FC89A7 1B276BB4 96FE3037
+
+h=3（root）：
+  root_0 = thash(n^2_0 ‖ n^2_1)    = E61234E0 AF78790B 45C25729 586C260D
+```
+
+第四步，认证路径 = 从 idx_leaf=0 一路到 root 沿途的**兄弟**节点
+（idx_leaf=0 在每一层都是左子，所以兄弟全在右边）：
+
+```
+auth_path_0 = ( leaf[1], n^1_1, n^2_1 )           ← H=3 个节点，共 48 字节
+            = ( 01D5D1DC…, D20694A3…, B8DA1682… )
+```
+
+第五步，本层签名片段 = WOTS+ 签名 ‖ 认证路径。WOTS+ 签名就是 35 条
+链各自走到 `d_i` 步处的中间节点；前两条链举例（与 §2.2 demo 同源）：
+
+```
+sig0[chain 0] = 127D7234 72EBCC2D 74BE174A 549901F4   (d_0 = 9)
+sig0[chain 1] = B6909292 B4170261 80CA45C6 687AAA80   (d_1 = 12)
+…（共 35 条，560 字节）…
+
+layer-0 片段 = WOTS_sig_0 (560 B) ‖ auth_path_0 (48 B) = 608 字节
+```
+
+第六步，**`root_0` 成为 layer 1 要签的消息**，坐标按上表更新为
+`(layer=1, tree=0x0A6D5EFB2D307864, idx_leaf=4)`，重复同样的六步。
+一层一层往上，直到 layer 21 算出的 root 就是 `pk.root`。
+
+**签名累加**：每层贡献 560 + 48 = 608 字节，22 层合计
+
+```
+22 × 608 = 13376 字节            ← hypertree 部分
++ R (16) + FORS_sig (3696)       ← §3 / §4.1 讲过的前两段
+= 17088 字节 = SPX_BYTES          ← 与 shake-128f 总签名长度吻合
+```
+
+**最终签名结构**：
 
 ```
 sig = R ‖ FORS_sig
-    ‖ ( WOTS_sig_0  ‖ auth_path_0 )         ← layer 0
-    ‖ ( WOTS_sig_1  ‖ auth_path_1 )         ← layer 1
-                                            （玩具：合计 ≈ 16 字节）
-                                            （真实 shake-128f: 17088 字节）
+    ‖ ( WOTS_sig_0  ‖ auth_path_0 )         ← layer 0  (608 B)
+    ‖ ( WOTS_sig_1  ‖ auth_path_1 )         ← layer 1  (608 B)
+    ‖ … ‖ ( WOTS_sig_21 ‖ auth_path_21 )    ← layer 21 (608 B)
+    （共 17088 字节）
 ```
 
-**验证流程**（一次走完）：
+KeyGen 时已经把 `pk.root` 算好并写进公钥；签名过程**重新算出来**
+的 layer-21 root 也应该一字不差，否则签名无效。
+
+#### 看透两件事：链怎么用、层怎么依赖
+
+**① 每一层里，WOTS+ 签名和 subroot 共享同一批链、各取所需、互不为输入。**
+
+被签的那个 keypair（`kp = idx_leaf`）的 35 条链，被用了**两次、取
+不同位置**——一次走满 15 步压成公钥叶子（去建 subroot），一次只走
+到 `d_i` 步截中间节点（当签名）：
 
 ```
-1) wots_pk_from_sig(WOTS_sig_0, pk_FORS, addr_(0,1,0))
-       ── 沿每条链向前走 (w-1-d_i) 步，凑出 35 个链终点
-       ── 再 thash → leaf_{0,1,0}'
-
-2) compute_root(leaf_{0,1,0}', idx_leaf=0, auth_path_0)
-       ── idx 偶数 ⇒ 左子，sibling leaf_{0,1,1} 在右
-       ── subroot_{0,1}' = thash(leaf_{0,1,0}' ‖ leaf_{0,1,1}, ...)
-
-3) 上移到下一层（更新规则照搬 sign.c 第 200~201 行，用的是
-   **当前 layer 的 tree**，不是 idx_leaf）：
-
-       new_idx_leaf = old_tree & ((1<<H)-1) = 1 & 1 = 1
-       new_tree     = old_tree >> H         = 1 >> 1 = 0
-
-   即下一层验证位置 (layer=1, tree=0, idx_leaf=1)。
-
-4) wots_pk_from_sig(WOTS_sig_1, subroot_{0,1}', addr_(1,0,1))
-       ── → leaf_{1,0,1}'
-
-5) compute_root(leaf_{1,0,1}', idx_leaf=1, auth_path_1)
-       ── idx 奇数 ⇒ 右子，sibling leaf_{1,0,0} 在左
-       ── pk.root' = thash(leaf_{1,0,0} ‖ leaf_{1,0,1}', ...)
-
-6) assert pk.root' == 公开公钥里的 pk.root
+chain i:  sk_i = v_{i,0} ─► v_{i,1} ─► … ─► v_{i,d_i} ─► … ─► v_{i,15}
+                                            │                  │
+                                      签名取这里(d_i)     leaf 取这里(走满15)
+                                      → WOTS_sig          → thash → leaf[kp]
 ```
+
+于是这一层吐出两样东西，**谁也不是谁的输入**：
+
+```
+                       ┌─ 走满15 → thash → leaf[kp] ─┐
+同一批 35 条链 ────────┤                              ├─ leaf[0..7] → Merkle → subroot_L
+（SK_SEED+坐标派生）   └─ 截 d_i 步 → WOTS_sig_L ─────┘        ↑
+                                       │                  subroot 用「公钥」建，
+                                       └─ 直接写进 sig      不用「签名」建
+```
+
+- `subroot_L` 的输入 = 这层 **8 个 WOTS+ 公钥**（与消息无关，纯靠
+  `SK_SEED + 坐标`）。
+- `WOTS_sig_L` 的输入 = 这把钥匙 **＋ 要签的消息**（消息只决定 `d_i`
+  这个"切刀位置"）。
+- 常见误区："用签名建 subroot"——**错**。subroot 用公钥叶子建，签名
+  只是从同一批链上另取位置、单独进 sig 的产物。
+
+**② 层与层之间唯一的依赖：上一层的 root 被下一层用来算数字序列 `d_i`。**
+
+`subroot_{L-1}` 作为 layer L 的**消息**传进去，只经过
+`d_i = chain_lengths(subroot_{L-1})` 影响 layer L 的**签名内容**。说白
+了——**layer L 只依赖下层那个 root，用它算自己的 35 个数字序列，仅
+此而已**：
+
+```
+subroot_{L-1} ──► d_i = chain_lengths(subroot_{L-1}) ──► WOTS_sig_L 切在每条链第 d_i 步
+     ↑                       ↑                                  ↑
+ 下层的 root            唯一的依赖点                      影响的只有签名内容
+```
+
+layer L 自己的 8 个公钥、`subroot_L`、坐标 `(tree, idx_leaf)`、
+`auth_path_L` 都**不依赖** `subroot_{L-1}`——它们只来自 `SK_SEED + 坐标`
+（坐标又来自 `hash_message` 的演化，不来自下层 root）。所以：
+
+- **签名有顺序依赖**：必须 layer 0 → 1 → … → 21 依次算，因为每层签
+  的是下层 root。
+- **单独算某层 subroot 无依赖**：`subroot_L` 只需 `SK_SEED + 坐标`，
+  这正是 KeyGen 只算顶层 layer 21 一棵子树就能得到 `pk.root` 的原因。
 
 **几个值得停下来想一想的点**：
 
-- KeyGen 只算了 layer `D-1` 那 1 棵子树（**8 个 WOTS+ 公钥**）来
-  得到 `pk.root`。Layer 0 那 `2^{FULL_HEIGHT - H}` 棵子树里的所有
-  WOTS+ 在 KeyGen 时**不算**——只有签名时随路径"按需"派生。这就是
-  公钥才 32 字节、SK 才 64 字节的原因。
-- 上一层签的"消息"就是下一层算出的 `subroot`。整棵 hypertree
-  的安全归约成一条 `pk_FORS → subroot_{0,1} → … → pk.root`
-  哈希链 + 每段链都被一个一次性 WOTS+ 签名"加锁"。
-- 攻击者要在不知道某层 WOTS+ 私钥的情况下伪造，等价于既找到
-  `H` 的原像（破 WOTS+）又找到 `thash` 的碰撞（破 Merkle），
-  二者每一项的代价都是 `2^{N·8}` 量级。
+- KeyGen 只算了 layer `D-1=21` 那 1 棵子树（**8 个 WOTS+ 公钥**）
+  来得到 `pk.root`。下面 21 层那 `2^{66-3}` 棵子树里的所有 WOTS+
+  在 KeyGen 时**不算**——只有签名时随路径"按需"派生。这就是公钥
+  才 32 字节、SK 才 64 字节的原因。
+- 上一层签的"消息"就是下一层算出的 `root`。整棵 hypertree 的安全
+  归约成一条 `pk_FORS → root_0 → root_1 → … → pk.root` 哈希链 +
+  每段链都被一个一次性 WOTS+ 签名"加锁"。
+- 上表里 `tree` 不断右移、每层取低 3 位选叶子——这保证了任意两次
+  签名只要 `(tree, idx_leaf)` 路径不同，用到的底层 WOTS+ 密钥对就
+  不同，从而"一次性"约束在 `2^66` 个叶子的尺度上几乎不会被违反。
+- 攻击者要在不知道某层 WOTS+ 私钥的情况下伪造，等价于既找到 `H`
+  的原像（破 WOTS+）又找到 `thash` 的碰撞（破 Merkle），二者每一
+  项的代价都是 `2^{N·8}=2^128` 量级。
 
 ## 2.5 把四件事串起来
 

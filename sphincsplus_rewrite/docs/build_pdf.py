@@ -171,12 +171,23 @@ def render_pdf(html_path: Path, pdf_path: Path) -> None:
 
 
 def main() -> None:
-    if not MD.exists():
-        raise SystemExit(f"missing source: {MD}")
-    build_html(MD, HTML)
-    print(f"wrote HTML: {HTML}  ({HTML.stat().st_size} bytes)")
-    render_pdf(HTML, PDF)
-    print(f"wrote PDF : {PDF}   ({PDF.stat().st_size} bytes)")
+    # Optional CLI arg: a markdown filename (relative to this dir or absolute).
+    # Without it, default to the main workflow document.
+    if len(sys.argv) > 1:
+        md = Path(sys.argv[1])
+        if not md.is_absolute():
+            md = HERE / md
+        html = md.with_suffix(".html")
+        pdf = md.with_suffix(".pdf")
+    else:
+        md, html, pdf = MD, HTML, PDF
+
+    if not md.exists():
+        raise SystemExit(f"missing source: {md}")
+    build_html(md, html)
+    print(f"wrote HTML: {html}  ({html.stat().st_size} bytes)")
+    render_pdf(html, pdf)
+    print(f"wrote PDF : {pdf}   ({pdf.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":
